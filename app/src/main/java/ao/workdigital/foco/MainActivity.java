@@ -240,7 +240,7 @@ public class MainActivity extends AppCompatActivity {
                 if (matchingCameras.isEmpty()) throw new IllegalStateException("Câmara indisponível");
 
                 List<Quality> supported = QualitySelector.getSupportedQualities(
-                        matchingCameras.get(0), VideoCapture.class);
+                        matchingCameras.get(0));
 
                 qualityOptions.clear();
                 Quality[] preferred = {Quality.UHD, Quality.FHD, Quality.HD, Quality.SD};
