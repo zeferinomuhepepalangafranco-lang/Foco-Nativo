@@ -1,0 +1,14 @@
+FOCO - CAMARA E TELEPROMPTER (versao nativa)
+
+O que mudou: a gravacao agora e feita pela camara nativa do Android (CameraX),
+sem WebView. Os botoes Gravar, Pausar e Parar ativam-se quando a camara fica pronta.
+O video e guardado em Movies/Foco. O texto do teleprompter nao entra no video.
+
+Como compilar:
+1. Cria um repositorio novo no GitHub e envia todo o conteudo desta pasta
+   (incluindo a pasta escondida .github).
+2. Abre o separador Actions. O fluxo "Compilar APK" corre sozinho.
+3. Quando terminar, descarrega o artefacto "app-debug", que contem o app-debug.apk.
+4. Desinstala o Foco antigo e instala este.
+
+O pacote e ao.workdigital.foco, igual ao antigo.
