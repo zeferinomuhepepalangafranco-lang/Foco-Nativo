@@ -11,6 +11,8 @@ import android.os.Looper;
 import android.provider.MediaStore;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -20,6 +22,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.camera.core.CameraSelector;
+import androidx.camera.core.CameraInfo;
 import androidx.camera.core.Preview;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.video.FallbackStrategy;
@@ -41,6 +44,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
+import java.util.List;
 
 /**
  * Foco - Câmara e Teleprompter (versão nativa).
@@ -58,6 +62,11 @@ public class MainActivity extends AppCompatActivity {
     private EditText editScript;
     private ScrollView scrollScript;
     private SeekBar seekSpeed;
+    private Spinner spinnerQuality;
+    private TextView txtQualityEstimate;
+    private final ArrayList<Quality> qualityOptions = new ArrayList<>();
+    private Quality selectedQuality = Quality.SD;
+    private boolean updatingQuality = false;
 
     private ProcessCameraProvider cameraProvider;
     private VideoCapture<Recorder> videoCapture;
@@ -113,6 +122,23 @@ public class MainActivity extends AppCompatActivity {
         editScript = findViewById(R.id.editScript);
         scrollScript = findViewById(R.id.scrollScript);
         seekSpeed = findViewById(R.id.seekSpeed);
+        spinnerQuality = findViewById(R.id.spinnerQuality);
+        txtQualityEstimate = findViewById(R.id.txtQualityEstimate);
+
+        spinnerQuality.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                if (updatingQuality || position < 0 || position >= qualityOptions.size()) return;
+                Quality chosen = qualityOptions.get(position);
+                if (chosen != selectedQuality) {
+                    selectedQuality = chosen;
+                    updateQualityEstimate();
+                    if (cameraOn && recording == null) startCamera();
+                }
+            }
+            @Override
+            public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+        });
 
         btnCamera.setOnClickListener(v -> ensurePermissionsThen(this::startCamera));
         btnRecord.setOnClickListener(v -> startRecording());
@@ -200,13 +226,6 @@ public class MainActivity extends AppCompatActivity {
                 Preview preview = new Preview.Builder().build();
                 preview.setSurfaceProvider(previewView.getSurfaceProvider());
 
-                Recorder recorder = new Recorder.Builder()
-                        .setQualitySelector(QualitySelector.fromOrderedList(
-                                Arrays.asList(Quality.FHD, Quality.HD, Quality.SD),
-                                FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
-                        .build();
-                videoCapture = VideoCapture.withOutput(recorder);
-
                 CameraSelector selector = useFront
                         ? CameraSelector.DEFAULT_FRONT_CAMERA
                         : CameraSelector.DEFAULT_BACK_CAMERA;
@@ -216,6 +235,43 @@ public class MainActivity extends AppCompatActivity {
                             ? CameraSelector.DEFAULT_FRONT_CAMERA
                             : CameraSelector.DEFAULT_BACK_CAMERA;
                 }
+
+                List<CameraInfo> matchingCameras = selector.filter(cameraProvider.getAvailableCameraInfos());
+                if (matchingCameras.isEmpty()) throw new IllegalStateException("Câmara indisponível");
+
+                List<Quality> supported = QualitySelector.getSupportedQualities(
+                        matchingCameras.get(0), VideoCapture.class);
+
+                qualityOptions.clear();
+                Quality[] preferred = {Quality.UHD, Quality.FHD, Quality.HD, Quality.SD};
+                ArrayList<String> labels = new ArrayList<>();
+
+                for (Quality q : preferred) {
+                    if (supported.contains(q)) {
+                        qualityOptions.add(q);
+                        if (q == Quality.UHD) labels.add("4K (2160p)");
+                        else if (q == Quality.FHD) labels.add("Alta (1080p)");
+                        else if (q == Quality.HD) labels.add("Equilibrada (720p)");
+                        else labels.add("Económica (480p)");
+                    }
+                }
+
+                if (qualityOptions.isEmpty()) throw new IllegalStateException("Qualidade não suportada");
+                if (!qualityOptions.contains(selectedQuality)) selectedQuality = qualityOptions.get(qualityOptions.size() - 1);
+
+                updatingQuality = true;
+                ArrayAdapter<String> adapter = new ArrayAdapter<>(
+                        this, android.R.layout.simple_spinner_item, labels);
+                adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+                spinnerQuality.setAdapter(adapter);
+                spinnerQuality.setSelection(qualityOptions.indexOf(selectedQuality));
+                updatingQuality = false;
+                updateQualityEstimate();
+
+                Recorder recorder = new Recorder.Builder()
+                        .setQualitySelector(QualitySelector.from(selectedQuality))
+                        .build();
+                videoCapture = VideoCapture.withOutput(recorder);
 
                 cameraProvider.unbindAll();
                 cameraProvider.bindToLifecycle(this, selector, preview, videoCapture);
@@ -313,6 +369,18 @@ public class MainActivity extends AppCompatActivity {
         btnPause.setEnabled(isRecording);
         btnStop.setEnabled(isRecording);
         btnFlip.setEnabled(cameraReady && !isRecording);
+    }
+
+    private void updateQualityEstimate() {
+        if (txtQualityEstimate == null) return;
+        if (selectedQuality == Quality.UHD)
+            txtQualityEstimate.setText("Estimativa: cerca de 60 MB por minuto");
+        else if (selectedQuality == Quality.FHD)
+            txtQualityEstimate.setText("Estimativa: cerca de 19 MB por minuto");
+        else if (selectedQuality == Quality.HD)
+            txtQualityEstimate.setText("Estimativa: cerca de 9 MB por minuto");
+        else
+            txtQualityEstimate.setText("Estimativa: cerca de 4 MB por minuto");
     }
 
     private void setStatus(String s) {
